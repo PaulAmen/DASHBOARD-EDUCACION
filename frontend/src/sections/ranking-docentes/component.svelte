@@ -3,9 +3,7 @@
     import { filters, selectDocente } from '../../stores/filters.svelte.js';
     import { filtrarPublicaciones } from '../../lib/publicaciones/filtrar.js';
     import { isSamePerson } from '../../lib/publicaciones/strings.js';
-    import { calcularRanking } from '../../lib/ranking.js';
-
-    let mapaRankGlobal = $derived(new Map(dataStore.topDocentes.map(d => [d.clave, d.rank])));
+    import { calcularRanking, asignarRanks } from '../../lib/ranking.js';
 
     let publicacionesRanking = $derived(filtrarPublicaciones(dataStore.publicacionesRaw, {
         tipo: filters.tipo,
@@ -15,16 +13,37 @@
         query: filters.query
     }));
 
-    let topDocentes = $derived.by(() => {
-        const ranking = calcularRanking(publicacionesRanking);
-        return ranking.map(d => ({
-            ...d,
-            globalRank: mapaRankGlobal.get(d.clave) || d.rank
-        })).sort((a, b) => a.globalRank - b.globalRank);
-    });
-
     let filtroTitular = $state('todos'); // 'todos', 'titulares', 'no_titulares'
     let filtroPhD = $state('todos');     // 'todos', 'phd', 'no_phd'
+
+    // Las medallas son del ranking global. En cuanto hay un filtro el puesto pasa a
+    // ser "posición dentro del filtro" y se muestra como número, no como medalla.
+    let hayFiltros = $derived(
+        filters.tipo.length > 0 ||
+        filters.cuartil.length > 0 ||
+        !!filters.carrera ||
+        !!filters.revista ||
+        !!filters.query ||
+        filtroTitular !== 'todos' ||
+        filtroPhD !== 'todos'
+    );
+
+    let docentesMostrados = $derived.by(() => {
+        const visibles = calcularRanking(publicacionesRanking).filter(d => {
+            if (filtroTitular === 'titulares' && !d.isTitular) return false;
+            if (filtroTitular === 'no_titulares' && d.isTitular) return false;
+            if (filtroPhD === 'phd' && !d.isPhD) return false;
+            if (filtroPhD === 'no_phd' && d.isPhD) return false;
+            return true;
+        });
+
+        // Renumerar sobre el conjunto visible: el orden, el puesto y los puntos
+        // que ve el usuario salen todos del mismo cálculo.
+        const rankeados = asignarRanks(visibles);
+        const compartidos = new Map();
+        rankeados.forEach(d => compartidos.set(d.rank, (compartidos.get(d.rank) || 0) + 1));
+        return rankeados.map(d => ({ ...d, empatado: compartidos.get(d.rank) > 1 }));
+    });
 
     function isDocenteSelected(docente) {
         if (!filters.docente && !filters.docenteId) return false;
@@ -33,14 +52,6 @@
         }
         return isSamePerson(docente.nombre, filters.docente);
     }
-
-    let docentesMostrados = $derived(topDocentes.filter(d => {
-        if (filtroTitular === 'titulares' && !d.isTitular) return false;
-        if (filtroTitular === 'no_titulares' && d.isTitular) return false;
-        if (filtroPhD === 'phd' && !d.isPhD) return false;
-        if (filtroPhD === 'no_phd' && d.isPhD) return false;
-        return true;
-    }));
 
     function filterByDocente(docente) {
         selectDocente(docente.nombre, docente.identificacion);
@@ -51,13 +62,14 @@
         return filters.cuartil.reduce((sum, q) => sum + (docente[q] || 0), 0);
     }
 
-    function medallaGlobal(docente) {
-        const rank = docente.globalRank || mapaRankGlobal.get(docente.clave) || docente.rank;
-        return rank <= 3 ? rank : 0;
+    function medallaDocente(docente) {
+        if (hayFiltros) return 0;
+        return docente.rank <= 3 ? docente.rank : 0;
     }
 
-    function posicionDocente(docente) {
-        return docente.globalRank || mapaRankGlobal.get(docente.clave) || docente.rank;
+    function tituloPuesto(docente) {
+        const puesto = `${docente.rank}.º puesto${hayFiltros ? ' dentro del filtro activo' : ''}`;
+        return docente.empatado ? `${puesto} (empate)` : puesto;
     }
 </script>
 
@@ -68,7 +80,7 @@
                 <i class="fas fa-trophy text-[#C12927] mr-2"></i>
                 Ranking de Docentes
             </h2>
-            <span class="text-sm text-[#5A5B5E]">Click para filtrar publicaciones</span>
+            <span class="text-sm text-[#5A5B5E]">Click para filtrar publicaciones{#if hayFiltros}&nbsp;· posiciones recalculadas sobre el filtro activo{/if}</span>
         </div>
         
         <div class="flex flex-wrap gap-2">
@@ -96,7 +108,7 @@
 
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {#each docentesMostrados as docente (docente.clave)}
-            {@const medalla = medallaGlobal(docente)}
+            {@const medalla = medallaDocente(docente)}
             {@const isSelected = isDocenteSelected(docente)}
             <div onclick={() => filterByDocente(docente)}
                  class="dashboard-card p-4 cursor-pointer border-2 transition-all duration-200 focus-ring
@@ -105,8 +117,9 @@
                  aria-label={`Filtrar por ${docente.nombre}`} aria-pressed={isSelected}>
 
                 <div class="flex items-start gap-3">
-                    <div class="flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-lg font-bold
-                         {medalla === 1 ? 'bg-yellow-100' : medalla === 2 ? 'bg-gray-100' : medalla === 3 ? 'bg-orange-100' : 'bg-gray-100/50'}">
+                    <div class="flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-lg font-bold relative
+                         {medalla === 1 ? 'bg-yellow-100' : medalla === 2 ? 'bg-gray-100' : medalla === 3 ? 'bg-orange-100' : 'bg-gray-100/50'}"
+                         title={tituloPuesto(docente)}>
                         {#if medalla === 1}
                             <i class="fas fa-medal text-[#fbbf24]"></i>
                         {:else if medalla === 2}
@@ -114,7 +127,12 @@
                         {:else if medalla === 3}
                             <i class="fas fa-medal text-[#d97706]"></i>
                         {:else}
-                            <span class="text-[#5A5B5E] text-base">{posicionDocente(docente)}</span>
+                            <span class="text-[#5A5B5E] text-base">{docente.rank}</span>
+                        {/if}
+                        {#if docente.empatado}
+                            <span class="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-white border border-gray-300
+                                         text-[9px] font-bold text-[#5A5B5E] flex items-center justify-center leading-none"
+                                  aria-hidden="true">=</span>
                         {/if}
                     </div>
 
