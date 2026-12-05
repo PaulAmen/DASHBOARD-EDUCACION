@@ -5,7 +5,11 @@
     import { dataStore } from '../../data/store.svelte.js';
     import { filters, clearFilters, selectRevista } from '../../stores/filters.svelte.js';
 
-    let publicacionesFiltradas = $derived(ordenarPorFechaDesc(filtrarPublicaciones(dataStore.publicaciones, filters)));
+    let masRecientesPrimero = $state(true);
+
+    let publicacionesFiltradas = $derived(
+        ordenarPorFechaDesc(filtrarPublicaciones(dataStore.publicaciones, filters), !masRecientesPrimero)
+    );
 </script>
 
 <section>
@@ -14,7 +18,12 @@
             <i class="fas fa-list-ul text-[#C12927] mr-2"></i>
             <span>{publicacionesFiltradas.length} publicaciones encontradas</span>
         </h2>
-        <span class="text-sm text-[#5A5B5E]"><i class="fas fa-sort-amount-down mr-1"></i>Más recientes primero</span>
+        <button type="button" onclick={() => masRecientesPrimero = !masRecientesPrimero}
+            class="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-200 bg-white text-[#003627] hover:border-[#289543] hover:bg-green-50 transition-colors focus-ring"
+            title="Cambiar el orden por fecha" aria-label={`Ordenado: ${masRecientesPrimero ? 'más recientes primero' : 'más antiguas primero'}. Click para invertir`}>
+            <i class="fas {masRecientesPrimero ? 'fa-sort-amount-down' : 'fa-sort-amount-up'}"></i>
+            {masRecientesPrimero ? 'Más recientes primero' : 'Más antiguas primero'}
+        </button>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">

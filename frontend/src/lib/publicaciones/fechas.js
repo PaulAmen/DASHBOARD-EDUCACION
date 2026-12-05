@@ -29,7 +29,15 @@ export function formatFecha(value) {
     return `${String(f.d).padStart(2, '0')}/${String(f.m).padStart(2, '0')}/${f.y}`;
 }
 
-/** Ordena de la más reciente a la más antigua; las publicaciones sin fecha van al final. */
-export function ordenarPorFechaDesc(publicaciones) {
-    return [...publicaciones].sort((a, b) => fechaSortKey(b.fecha) - fechaSortKey(a.fecha));
+/**
+ * Ordena por fecha: de la más reciente a la más antigua, o al revés con
+ * ascendente = true. Las publicaciones sin fecha van siempre al final.
+ */
+export function ordenarPorFechaDesc(publicaciones, ascendente = false) {
+    return [...publicaciones].sort((a, b) => {
+        const ka = fechaSortKey(a.fecha);
+        const kb = fechaSortKey(b.fecha);
+        if (!ka || !kb) return (kb ? 1 : 0) - (ka ? 1 : 0);
+        return ascendente ? ka - kb : kb - ka;
+    });
 }
