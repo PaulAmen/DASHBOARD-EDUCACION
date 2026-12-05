@@ -1,6 +1,7 @@
 <script>
     import { dataStore } from '../../data/store.svelte.js';
-    import { filters, selectDocente } from '../../stores/filters.svelte.js';
+    import { tick } from 'svelte';
+    import { filters, selectDocente, clearDocente } from '../../stores/filters.svelte.js';
     import { filtrarPublicaciones } from '../../lib/publicaciones/filtrar.js';
     import { isSamePerson } from '../../lib/publicaciones/strings.js';
     import { calcularRanking, asignarRanks } from '../../lib/ranking.js';
@@ -53,8 +54,21 @@
         return isSamePerson(docente.nombre, filters.docente);
     }
 
-    function filterByDocente(docente) {
+    // Con un docente marcado, la cuadrícula muestra solo su tarjeta (con el puesto
+    // que tiene en el ranking completo) y el listado de abajo queda a la vista.
+    let hayDocenteSeleccionado = $derived(!!filters.docente || !!filters.docenteId);
+    let docentesEnPantalla = $derived(
+        hayDocenteSeleccionado ? docentesMostrados.filter(isDocenteSelected) : docentesMostrados
+    );
+
+    let seccion;
+
+    async function filterByDocente(docente) {
         selectDocente(docente.nombre, docente.identificacion);
+        // Al ocultar el resto de tarjetas la página se acorta: llevar la vista
+        // al inicio de la sección para que se vea la tarjeta y su producción.
+        await tick();
+        seccion?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
     function totalCuartilesSeleccionados(docente) {
@@ -73,15 +87,26 @@
     }
 </script>
 
-<section class="mb-8">
+<section class="mb-8 scroll-mt-4" bind:this={seccion}>
     <div class="flex flex-col sm:flex-row sm:items-center justify-between mb-4 gap-4">
         <div>
             <h2 class="text-lg sm:text-xl font-bold text-[#003627] flex items-center">
                 <i class="fas fa-trophy text-[#C12927] mr-2"></i>
                 Ranking de Docentes
             </h2>
-            <span class="text-sm text-[#5A5B5E]">Click para filtrar publicaciones{#if hayFiltros}&nbsp;· posiciones recalculadas sobre el filtro activo{/if}</span>
+            {#if hayDocenteSeleccionado}
+                <span class="text-sm text-[#5A5B5E]">Mostrando solo al docente seleccionado y su producción</span>
+            {:else}
+                <span class="text-sm text-[#5A5B5E]">Click para filtrar publicaciones{#if hayFiltros}&nbsp;· posiciones recalculadas sobre el filtro activo{/if}</span>
+            {/if}
         </div>
+
+        {#if hayDocenteSeleccionado}
+            <button type="button" onclick={clearDocente}
+                class="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-lg border border-[#289543] text-[#003627] hover:bg-[#289543] hover:text-white transition-colors focus-ring">
+                <i class="fas fa-users"></i> Ver todos los docentes
+            </button>
+        {:else}
         
         <div class="flex flex-wrap gap-2">
             <div class="inline-flex bg-gray-100 rounded-lg p-1">
@@ -104,10 +129,11 @@
                 {/each}
             </div>
         </div>
+        {/if}
     </div>
 
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-        {#each docentesMostrados as docente (docente.clave)}
+        {#each docentesEnPantalla as docente (docente.clave)}
             {@const medalla = medallaDocente(docente)}
             {@const isSelected = isDocenteSelected(docente)}
             <div onclick={() => filterByDocente(docente)}

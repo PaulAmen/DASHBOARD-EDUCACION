@@ -1,10 +1,11 @@
 <script>
     import { getCuartil } from '../../lib/caces/index.js';
     import { filtrarPublicaciones } from '../../lib/publicaciones/filtrar.js';
+    import { ordenarPorFechaDesc, formatFecha } from '../../lib/publicaciones/fechas.js';
     import { dataStore } from '../../data/store.svelte.js';
     import { filters, clearFilters, selectRevista } from '../../stores/filters.svelte.js';
 
-    let publicacionesFiltradas = $derived(filtrarPublicaciones(dataStore.publicaciones, filters));
+    let publicacionesFiltradas = $derived(ordenarPorFechaDesc(filtrarPublicaciones(dataStore.publicaciones, filters)));
 </script>
 
 <section>
@@ -13,6 +14,7 @@
             <i class="fas fa-list-ul text-[#C12927] mr-2"></i>
             <span>{publicacionesFiltradas.length} publicaciones encontradas</span>
         </h2>
+        <span class="text-sm text-[#5A5B5E]"><i class="fas fa-sort-amount-down mr-1"></i>Más recientes primero</span>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -78,7 +80,7 @@
                         <div class="flex items-center truncate max-w-[180px]" title={pub.carrera}><i class="fas fa-graduation-cap w-4"></i> {pub.carrera}</div>
                     {/if}
                     {#if pub.fecha}
-                        <div class="flex items-center"><i class="fas fa-calendar w-4"></i> {pub.fecha}</div>
+                        <div class="flex items-center"><i class="fas fa-calendar w-4"></i> {formatFecha(pub.fecha)}</div>
                     {/if}
                     {#if pub.isbn}
                         <div class="flex items-center"><i class="fas fa-barcode w-4"></i> ISBN: {pub.isbn}</div>
